@@ -27,9 +27,8 @@
   --w: 100vw; /* width of the app, which the big digits scale with */
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
-  /* iOS fades content just below the status bar, so stay well clear of it. */
-  --top: calc(var(--safe-t) * 1.5 + 16px);
-  --bottom: max(var(--safe-b) + 4px, 16px);
+  --top: calc(var(--safe-t) + 12px);
+  --bottom: max(var(--safe-b) - 12px, 16px); /* just above the home bar */
   --short: 0px; /* set by fitScreen() */
 }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
@@ -40,8 +39,11 @@ body {
   font: 17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-text-size-adjust: 100%;
 }
+/* A solid fixed bar behind the status bar. Without one, iOS fades and blurs
+   whatever is near the top of the screen. */
+#statusbar { position: fixed; inset: 0 0 auto; z-index: 1; height: var(--safe-t); background: #101214; }
 .view {
-  position: fixed; inset: 0 0 auto; height: calc(100% + min(var(--short), var(--safe-t)));
+  position: fixed; inset: 0 0 auto; height: min(max(100vh, 100% + var(--short)), 100% + var(--safe-t));
   max-width: 480px; margin: 0 auto;
   display: flex; flex-direction: column;
 }
@@ -68,7 +70,7 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 
 /* Home */
 #scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: var(--top) var(--side) 24px; }
-#total { font-size: min(var(--w) * .31, 36vh, 150px); margin: 3.5vh 0 10px -.04em; }
+#total { font-size: min(var(--w) * .31, 36vh, 150px); margin: 6vh 0 10px -.04em; }
 #lists { margin-top: 9vh; }
 .top { display: flex; justify-content: space-between; align-items: center; margin: -11px 0; }
 .top nav { display: flex; gap: 24px; }
@@ -101,7 +103,7 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 .opt:focus-within { border-color: var(--accent); }
 
 /* Session */
-.head { display: flex; justify-content: space-between; align-items: center; padding: var(--top) var(--side) 0; }
+.head { display: flex; justify-content: space-between; align-items: center; padding: calc(var(--top) - 11px) var(--side) 0; }
 .field { display: block; padding: 0 var(--side); }
 .name { font-size: 24px; font-weight: 600; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .name:focus, .note:focus { border-color: var(--accent); }
@@ -143,6 +145,7 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 </style>
 </head>
 <body>
+<div id="statusbar"></div>
 
 <main class="view" id="home">
   <div id="scroll">
@@ -557,11 +560,11 @@ for (const id of ['name', 'editName', 'planName']) $(id).onkeydown = e => { if (
    screen by the height of the status bar. Measure the gap so the CSS can fill it. */
 function fitScreen() {
   const portrait = innerHeight > innerWidth;
-  const gap = navigator.standalone && portrait ? Math.max(0, screen.height - innerHeight) : 0;
+  const gap = navigator.standalone && portrait ? Math.max(0, screen.height - Math.min(innerHeight, document.documentElement.clientHeight)) : 0;
   document.documentElement.style.setProperty('--short', gap + 'px');
 }
 fitScreen();
-addEventListener('resize', fitScreen);
+for (const type of ['resize', 'load', 'pageshow']) addEventListener(type, fitScreen);
 setInterval(tick, 250);
 document.addEventListener('visibilitychange', tick);
 addEventListener('storage', e => { // changed in another tab
