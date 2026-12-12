@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Practice</title>
+<meta name="description" content="A daily practice timer for musicians.">
+<meta name="theme-color" content="#101214">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Practice">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+:root {
+  --bg: #101214;
+  --raised: #1b1f22;
+  --line: #262b2f;
+  --text: #e8ecee;
+  --dim: #8d979d;
+  --accent: #a8d5ba;
+  --danger: #f0958b;
+  --side: 24px;
+  --w: 100vw; /* width of the app, which the big digits scale with */
+  --top: calc(env(safe-area-inset-top) + 16px);
+  --bottom: calc(env(safe-area-inset-bottom) + 16px);
+}
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; background: var(--bg); overflow: hidden; overscroll-behavior: none; }
+body {
+  color: var(--text);
+  font: 17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+.view {
+  position: fixed; inset: 0; max-width: 480px; margin: 0 auto;
+  display: flex; flex-direction: column;
+}
+button, input, textarea { font: inherit; color: inherit; border: 0; background: none; border-radius: 0; }
+button { cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+input, textarea { width: 100%; outline: 0; resize: none; caret-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+input:focus-visible, textarea:focus-visible { outline: 0; }
+
+.digits { font-variant-numeric: tabular-nums; font-weight: 200; line-height: 1; letter-spacing: -.03em; }
+.dim { color: var(--dim); }
+.small { font-size: 15px; }
+
+.big {
+  display: block; flex: 1; min-height: 58px; padding: 0 16px;
+  border-radius: 29px; background: var(--raised); font-weight: 600;
+  transition: opacity .12s;
+}
+.big:active { opacity: .65; }
+.big.primary { background: var(--accent); color: #10201a; }
+.actions { display: flex; gap: 12px; padding: 16px var(--side) var(--bottom); }
+.textbtn { min-height: 44px; padding: 0; color: var(--dim); }
+.textbtn.accent { color: var(--accent); font-weight: 600; }
+
+/* Home */
+#scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: var(--top) var(--side) 24px; }
+#total { font-size: min(var(--w) * .31, 36vh, 150px); margin: 9vh 0 10px -.04em; }
+#lists { margin-top: 9vh; }
+.top { display: flex; justify-content: space-between; align-items: center; margin: -11px 0; }
+.top nav { display: flex; gap: 24px; }
+.day { display: flex; justify-content: space-between; padding: 26px 0 6px; font-size: 15px; color: var(--dim); font-weight: 400; font-variant-numeric: tabular-nums; }
+.row {
+  display: flex; align-items: baseline; gap: 16px; width: 100%; min-height: 52px;
+  padding: 14px 0; text-align: left; border-top: 1px solid var(--line);
+}
+.row:active { opacity: .6; }
+.row > span:first-child { flex: 1; min-width: 0; }
+.row b, .row i { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; font-style: normal; }
+.row i { font-size: 15px; color: var(--dim); }
+.row time { color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Plans */
+.plan { display: flex; align-items: center; gap: 16px; border-top: 1px solid var(--line); }
+.plan .row { flex: 1; min-width: 0; border-top: 0; }
+.go { min-height: 44px; padding: 0 18px; border-radius: 22px; background: var(--raised); color: var(--accent); font-weight: 600; }
+.go:active { opacity: .65; }
+.empty { padding-top: 24px; color: var(--dim); }
+.body { flex: 1; overflow-y: auto; padding-top: 12px; }
+.list { padding: 0 var(--side) 24px; }
+.list h1 { font-size: 24px; font-weight: 600; }
+.opt { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; margin: 0 var(--side); border-bottom: 1px solid var(--line); }
+.opt span { color: var(--dim); }
+.opt input, .opt select {
+  width: auto; min-height: 44px; font: inherit; color: inherit; border: 0; background: none; outline: 0;
+  -webkit-appearance: none; appearance: none; text-align: right; text-align-last: right; color-scheme: dark;
+}
+.opt:focus-within { border-color: var(--accent); }
+
+/* Session */
+.head { display: flex; justify-content: space-between; align-items: center; padding: var(--top) var(--side) 0; }
+.field { display: block; padding: 0 var(--side); }
+.name { font-size: 24px; font-weight: 600; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.name:focus, .note:focus { border-color: var(--accent); }
+.name::placeholder { color: var(--text); opacity: 1; }
+#planName::placeholder, .name:focus::placeholder { color: var(--dim); }
+.note { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); line-height: 1.4; }
+.note::placeholder { color: var(--dim); opacity: 1; }
+.face { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#clock { font-size: min(var(--w) * .31, 36vh, 150px); transition: color .25s; }
+#clock.long { font-size: min(var(--w) * .23, 36vh, 112px); }
+.paused #clock { color: var(--dim); }
+/* A fermata, the "hold" mark, sits over the time while paused. */
+#hold { width: 64px; height: 36px; margin-bottom: 18px; color: var(--accent); opacity: 0; transition: opacity .25s; }
+.paused #hold { opacity: 1; }
+#state { margin-top: 14px; }
+
+/* Edit */
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 24px; padding: 24px var(--side); font-variant-numeric: tabular-nums; }
+.facts dt { color: var(--dim); }
+.facts dd { text-align: right; }
+#delete, #planDelete { color: var(--danger); }
+
+@media (max-height: 520px) {
+  #total { margin-top: 2vh; } #lists { margin-top: 2vh; }
+  #hold { display: none; }
+}
+/* On a computer, keep iPhone proportions (390 x 844) instead of filling the window. */
+@media (hover: hover) and (pointer: fine) and (min-aspect-ratio: 1/2) {
+  :root { --w: min(390px, (100vh - 32px) * 390 / 844); }
+  body { background: #08090a; }
+  .view {
+    width: var(--w); height: auto; aspect-ratio: 390 / 844; inset: 16px 0 auto; margin: 0 auto;
+    top: max(16px, (100vh - 844px) / 2);
+    background: var(--bg); border-radius: 44px; overflow: hidden; box-shadow: 0 0 0 1px var(--line);
+  }
+  :root { --top: 28px; --bottom: 28px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<main class="view" id="home">
+  <div id="scroll">
+    <div class="top"><span class="dim small" id="date"></span><nav><button class="textbtn accent" id="toHistory">History</button><button class="textbtn accent" id="toPlan">Plan</button></nav></div>
+    <h1 class="digits" id="total" role="timer" aria-live="off">00:00</h1>
+    <p class="dim">practiced today</p>
+    <div id="lists"><div id="today"></div><div id="sessions"></div></div>
+  </div>
+  <div class="actions"><button class="big primary" id="start">Start practice</button></div>
+</main>
+
+<main class="view" id="session" hidden>
+  <div class="head">
+    <button class="textbtn" id="toHome">Back</button>
+    <span class="dim" id="sessionTotal" style="font-variant-numeric:tabular-nums"></span>
+  </div>
+  <div class="field">
+    <input class="name" id="name" aria-label="Session name" maxlength="80" autocomplete="off" enterkeyhint="done">
+    <textarea class="note" id="note" aria-label="Description (optional)" rows="2" maxlength="2000" placeholder="Add a description"></textarea>
+  </div>
+  <div class="face">
+    <svg id="hold" viewBox="0 0 64 36" aria-hidden="true"><path d="M3 34a29 29 0 0 1 58 0" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="32" cy="29" r="5.5" fill="currentColor"/></svg>
+    <div class="digits" id="clock" role="timer" aria-live="off">00:00</div>
+    <p class="dim" id="state" role="status"></p>
+  </div>
+  <div class="actions">
+    <button class="big" id="stop">Stop</button>
+    <button class="big primary" id="pause">Pause</button>
+  </div>
+</main>
+
+<main class="view" id="edit" hidden>
+  <div class="head">
+    <button class="textbtn" id="delete">Delete</button>
+    <button class="textbtn accent" id="done">Done</button>
+  </div>
+  <div class="body">
+    <div class="field">
+      <input class="name" id="editName" aria-label="Session name" maxlength="80" autocomplete="off" enterkeyhint="done">
+      <textarea class="note" id="editNote" aria-label="Description (optional)" rows="5" maxlength="2000" placeholder="Add a description"></textarea>
+    </div>
+    <dl class="facts">
+      <dt>Practiced</dt><dd id="factTime"></dd>
+      <dt>Started</dt><dd id="factStart"></dd>
+      <dt>Ended</dt><dd id="factEnd"></dd>
+    </dl>
+  </div>
+</main>
+
+<main class="view" id="history" hidden>
+  <div class="head"><button class="textbtn" id="historyBack">Back</button></div>
+  <div class="body list" id="historyScroll"><h1>History</h1><div id="past"></div></div>
+</main>
+
+<main class="view" id="plan" hidden>
+  <div class="head"><button class="textbtn" id="planBack">Back</button></div>
+  <div class="body list"><h1>Plan</h1><div id="plans"></div></div>
+  <div class="actions"><button class="big primary" id="planAdd">Plan a practice</button></div>
+</main>
+
+<main class="view" id="planEdit" hidden>
+  <div class="head">
+    <button class="textbtn" id="planCancel">Cancel</button>
+    <button class="textbtn" id="planDelete">Delete</button>
+  </div>
+  <div class="body">
+    <div class="field">
+      <input class="name" id="planName" aria-label="Name" placeholder="What to practice" maxlength="80" autocomplete="off" enterkeyhint="done">
+      <textarea class="note" id="planNote" aria-label="Description (optional)" rows="4" maxlength="2000" placeholder="Add a description"></textarea>
+    </div>
+    <label class="opt"><span id="planDateLabel">Date</span><input type="date" id="planDate"></label>
+    <label class="opt"><span>Repeat</span><select id="planRepeat">
+      <option value="">Never</option><option value="day">Every day</option><option value="week">Every week</option>
+    </select></label>
+    <label class="opt"><span>Goal</span><select id="planGoal"></select></label>
+  </div>
+  <div class="actions"><button class="big primary" id="planSave">Save</button></div>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+/* ---------- Data ----------
+   A session is { id, number, name, note, segments: [[start, end], ...] }.
+   Times are timestamps and the running segment has end = null, so elapsed time
+   is always worked out from the clock. It stays right when the phone locks or
+   iOS closes the app.
+   A plan is { id, name, note, date: 'YYYY-MM-DD', repeat: '' | 'day' | 'week', goal }
+   with goal in minutes (0 = none). A session started from a plan keeps its
+   planId, which is how a plan counts as done for the day. */
+const KEY = 'practice-timer:v1';
+let db = load();
+let editing = null;
+
+function load() {
+  const raw = localStorage.getItem(KEY);
+  try {
+    const d = JSON.parse(raw);
+    if (d && Array.isArray(d.sessions)) return { plans: [], ...d };
+  } catch { localStorage.setItem(KEY + ':unreadable', raw); }
+  return { sessions: [], active: null, plans: [] };
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); }
+  catch { alert('Could not save. Your phone may be out of storage.'); }
+}
+
+const isRunning = s => s.segments.at(-1)[1] === null;
+const startOf = s => s.segments[0][0];
+const title = s => s.name.trim() || `Session #${s.number}`;
+const dayStart = (t, add = 0) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + add).getTime(); };
+
+/* Milliseconds practiced in a session, optionally only the part inside [from, to). */
+function elapsed(s, from = -Infinity, to = Infinity) {
+  const now = Date.now();
+  return s.segments.reduce((sum, [a, b]) =>
+    sum + Math.max(0, Math.min(b ?? now, to) - Math.max(a, from)), 0);
+}
+/* Sessions that run past midnight are split between the two days. */
+function dayTotal(t) {
+  const all = db.active ? [...db.sessions, db.active] : db.sessions;
+  return all.reduce((sum, s) => sum + elapsed(s, dayStart(t), dayStart(t, 1)), 0);
+}
+
+/* ---------- Formatting ---------- */
+const pad = n => String(n).padStart(2, '0');
+const hhmm = ms => { const m = Math.floor(ms / 60000); return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
+function stopwatch(ms) {
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600);
+  return (h ? h + ':' : '') + `${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}
+function duration(ms) {
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return `${Math.floor(ms / 1000)} sec`;
+  return [m >= 60 && `${Math.floor(m / 60)} h`, m % 60 && `${m % 60} min`].filter(Boolean).join(' ');
+}
+const clockTime = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const shortDate = t => new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+function dayName(t) {
+  if (dayStart(t) === dayStart(Date.now())) return 'Today';
+  if (dayStart(t) === dayStart(Date.now(), -1)) return 'Yesterday';
+  return shortDate(t);
+}
+
+/* ---------- Views ---------- */
+function show(view) {
+  for (const id of ['home', 'session', 'edit', 'history', 'plan', 'planEdit']) $(id).hidden = id !== view;
+  if (view === 'home') renderHome();
+  if (view === 'history') renderHistory();
+  if (view === 'plan') renderPlans();
+  if (view === 'session') {
+    $('name').value = db.active.name;
+    $('name').placeholder = `Session #${db.active.number}`;
+    $('note').value = db.active.note;
+  }
+  tick();
+}
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+/* Sessions grouped by the day they started, newest first. */
+function sessionList(sessions, from) {
+  const out = [], today = dayStart(Date.now());
+  let day = null;
+  for (const s of [...sessions].sort((a, b) => startOf(b) - startOf(a))) {
+    const d = dayStart(startOf(s));
+    if (d !== day) {
+      day = d;
+      const h = el('h2', 'day');
+      h.append(el('span', '', dayName(d)));
+      if (d !== today) h.append(el('span', '', hhmm(dayTotal(d))));
+      out.push(h);
+    }
+    const row = el('button', 'row'), label = el('span');
+    label.append(el('b', '', title(s)));
+    if (s.note.trim()) label.append(el('i', '', s.note.trim()));
+    row.append(label, el('time', '', duration(elapsed(s))));
+    row.onclick = () => openEdit(s, from);
+    out.push(row);
+  }
+  return out;
+}
+
+let renderedDay = 0;
+function renderHome() {
+  renderedDay = dayStart(Date.now());
+  renderToday();
+  $('sessions').replaceChildren(...sessionList(db.sessions.filter(s => startOf(s) >= renderedDay), 'home'));
+}
+function renderHistory() {
+  const rows = sessionList(db.sessions.filter(s => startOf(s) < dayStart(Date.now())), 'history');
+  $('past').replaceChildren(...(rows.length ? rows : [el('p', 'empty', 'No past sessions yet. Today\u2019s sessions move here tomorrow.')]));
+}
+
+const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+function tick() {
+  const a = db.active, now = Date.now(), total = hhmm(dayTotal(now));
+  if (!$('home').hidden) {
+    if (renderedDay !== dayStart(now)) renderHome();
+    put('date', shortDate(now));
+    put('total', total);
+    put('start', a ? `${isRunning(a) ? 'Back to session' : 'Paused'}  ${stopwatch(elapsed(a))}` : 'Start practice');
+  }
+  if (!$('session').hidden && a) {
+    const ms = elapsed(a), running = isRunning(a);
+    put('clock', stopwatch(ms));
+    $('clock').classList.toggle('long', ms >= 3600000);
+    $('session').classList.toggle('paused', !running);
+    const goal = !a.goal ? '' : ms >= a.goal * 60000 ? 'Goal reached' : `Goal ${duration(a.goal * 60000)}`;
+    put('state', running ? goal || `Started ${clockTime(startOf(a))}` : 'Paused');
+    put('pause', running ? 'Pause' : 'Resume');
+    put('sessionTotal', `${total} today`);
+  }
+}
+
+/* ---------- Actions ---------- */
+function nextNumber() {
+  const today = dayStart(Date.now());
+  return 1 + Math.max(0, ...db.sessions.filter(s => dayStart(startOf(s)) === today).map(s => s.number));
+}
+
+function startSession(from = {}) {
+  if (!db.active) {
+    const now = Date.now();
+    db.active = { id: now, number: nextNumber(), name: '', note: '', ...from, segments: [[now, null]] };
+    save();
+    navigator.storage?.persist?.();
+  }
+  show('session');
+}
+$('start').onclick = () => startSession();
+$('pause').onclick = () => {
+  const a = db.active, now = Date.now();
+  if (isRunning(a)) a.segments.at(-1)[1] = now; else a.segments.push([now, null]);
+  save(); tick();
+};
+$('stop').onclick = () => {
+  const a = db.active;
+  if (isRunning(a)) a.segments.at(-1)[1] = Date.now();
+  db.sessions.push(a);
+  db.active = null;
+  save();
+  $('scroll').scrollTop = 0;
+  show('home');
+};
+$('toHome').onclick = () => show('home');
+
+$('name').oninput = e => { db.active.name = e.target.value; save(); };
+$('note').oninput = e => { db.active.note = e.target.value; save(); };
+
+let editReturn = 'home', historyTop = 0;
+function openEdit(s, from) {
+  editing = s;
+  editReturn = from;
+  historyTop = $('historyScroll').scrollTop;
+  $('editName').value = s.name;
+  $('editName').placeholder = `Session #${s.number}`;
+  $('editNote').value = s.note;
+  $('factTime').textContent = stopwatch(elapsed(s));
+  $('factStart').textContent = `${dayName(startOf(s))}, ${clockTime(startOf(s))}`;
+  $('factEnd').textContent = clockTime(s.segments.at(-1)[1]);
+  disarm();
+  show('edit');
+}
+$('editName').oninput = e => { editing.name = e.target.value; save(); };
+$('editNote').oninput = e => { editing.note = e.target.value; save(); };
+function closeEdit() {
+  show(editReturn);
+  if (editReturn === 'history') $('historyScroll').scrollTop = historyTop;
+}
+$('done').onclick = closeEdit;
+$('toHistory').onclick = () => { show('history'); $('historyScroll').scrollTop = 0; };
+$('historyBack').onclick = () => show('home');
+
+let armed = null;
+function disarm() {
+  clearTimeout(armed); armed = null;
+  $('delete').textContent = $('planDelete').textContent = 'Delete';
+}
+function confirmDelete(id, remove) {
+  $(id).onclick = () => {
+    if (armed) { disarm(); remove(); save(); return; }
+    $(id).textContent = 'Tap again to delete';
+    armed = setTimeout(disarm, 3000);
+  };
+}
+confirmDelete('delete', () => { db.sessions = db.sessions.filter(s => s !== editing); closeEdit(); });
+
+/* ---------- Plans ---------- */
+const dateKey = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const keyTime = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+const planTitle = p => p.name.trim() || 'Practice';
+let planEditing = null, planReturn = 'plan';
+
+/* Was this plan practiced, optionally on one particular day? */
+function isDone(p, day) {
+  return [...db.sessions, db.active].some(s =>
+    s && s.planId === p.id && (day === undefined || dayStart(startOf(s)) === day));
+}
+/* One-time plans that were missed stay due until they are done or deleted. */
+function dueToday(p) {
+  const today = dayStart(Date.now()), first = keyTime(p.date);
+  if (first > today) return false;
+  if (!p.repeat) return !isDone(p);
+  if (p.repeat === 'week' && new Date(first).getDay() !== new Date(today).getDay()) return false;
+  return !isDone(p, today);
+}
+
+function planRow(p, from, extra) {
+  const wrap = el('div', 'plan'), row = el('button', 'row'), label = el('span');
+  label.append(el('b', '', planTitle(p)));
+  const sub = [extra, p.note.trim()].filter(Boolean).join(' · ');
+  if (sub) label.append(el('i', '', sub));
+  row.append(label);
+  if (p.goal) row.append(el('time', '', duration(p.goal * 60000)));
+  row.onclick = () => openPlan(p, from);
+  wrap.append(row);
+  return wrap;
+}
+
+function renderToday() {
+  const due = db.plans.filter(dueToday), today = dayStart(Date.now()), out = [];
+  if (due.length) {
+    const h = el('h2', 'day'), goal = due.reduce((n, p) => n + p.goal, 0);
+    h.append(el('span', '', 'Planned for today'));
+    if (goal) h.append(el('span', '', hhmm(goal * 60000)));
+    out.push(h);
+  }
+  for (const p of due) {
+    const late = !p.repeat && keyTime(p.date) < today;
+    const row = planRow(p, 'home', late && `From ${dayName(keyTime(p.date)).replace('Yesterday', 'yesterday')}`);
+    if (!db.active) {
+      const go = el('button', 'go', 'Start');
+      go.setAttribute('aria-label', `Start ${planTitle(p)}`);
+      go.onclick = () => startSession({ name: planTitle(p), note: p.note, goal: p.goal, planId: p.id });
+      row.append(go);
+    }
+    out.push(row);
+  }
+  $('today').replaceChildren(...out);
+}
+
+/* One-time plans by date first, then the repeating ones. */
+function planHeading(p) {
+  const t = keyTime(p.date), today = dayStart(Date.now());
+  const starts = t > today ? `, from ${dayName(t)}` : '';
+  if (p.repeat === 'day') return 'Every day' + starts;
+  if (p.repeat === 'week') return `Every ${new Date(t).toLocaleDateString([], { weekday: 'long' })}` + starts;
+  return t === dayStart(today, 1) ? 'Tomorrow' : dayName(t);
+}
+function renderPlans() {
+  const rank = p => ['', 'day', 'week'].indexOf(p.repeat);
+  const list = db.plans.filter(p => p.repeat || !isDone(p))
+    .sort((a, b) => rank(a) - rank(b) || a.date.localeCompare(b.date) || a.id - b.id);
+  const groups = new Map();
+  for (const p of list) {
+    const h = planHeading(p);
+    if (!groups.has(h)) groups.set(h, []);
+    groups.get(h).push(planRow(p, 'plan'));
+  }
+  const out = [...groups].flatMap(([h, rows]) => [el('h2', 'day', h), ...rows]);
+  $('plans').replaceChildren(...(out.length ? out : [el('p', 'empty', 'Nothing planned yet. Plans show up on the main screen on their day, ready to start.')]));
+}
+
+$('planGoal').append(...[0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90, 120, 150, 180].map(m => {
+  const o = el('option', '', m ? duration(m * 60000) : 'None');
+  o.value = m;
+  return o;
+}));
+
+function openPlan(p, from) {
+  planEditing = p;
+  planReturn = from;
+  $('planName').value = p?.name ?? '';
+  $('planNote').value = p?.note ?? '';
+  $('planDate').value = p?.date ?? dateKey(dayStart(Date.now(), 1));
+  $('planRepeat').value = p?.repeat ?? '';
+  $('planGoal').value = p?.goal ?? 0;
+  $('planDelete').hidden = !p;
+  $('planRepeat').onchange();
+  disarm();
+  show('planEdit');
+}
+$('planRepeat').onchange = () => { $('planDateLabel').textContent = $('planRepeat').value ? 'Starts' : 'Date'; };
+$('toPlan').onclick = () => show('plan');
+$('planBack').onclick = () => show('home');
+$('planAdd').onclick = () => openPlan(null, 'plan');
+$('planCancel').onclick = () => show(planReturn);
+$('planSave').onclick = () => {
+  const values = {
+    name: $('planName').value, note: $('planNote').value,
+    date: $('planDate').value || dateKey(Date.now()),
+    repeat: $('planRepeat').value, goal: Number($('planGoal').value),
+  };
+  if (planEditing) Object.assign(planEditing, values);
+  else db.plans.push({ id: Math.max(Date.now(), ...db.plans.map(p => p.id + 1)), ...values });
+  save();
+  show(planReturn);
+};
+confirmDelete('planDelete', () => { db.plans = db.plans.filter(p => p !== planEditing); show(planReturn); });
+
+for (const id of ['name', 'editName', 'planName']) $(id).onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+
+/* ---------- Startup ---------- */
+setInterval(tick, 250);
+document.addEventListener('visibilitychange', tick);
+addEventListener('storage', e => { // changed in another tab
+  if (e.key === KEY) { db = load(); show(db.active && !$('session').hidden ? 'session' : 'home'); }
+});
+show(db.active ? 'session' : 'home');
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
