@@ -30,9 +30,13 @@
   --w: 100vw; /* width of the app, which the big digits scale with */
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
-  --top: calc(var(--safe-t) + 12px);
-  --bottom: max(var(--safe-b) - 12px, 16px); /* just above the home bar */
+  --fade: 0px; /* extra space at the top, see the standalone rule below */
+  --top: calc(var(--safe-t) + 12px + var(--fade));
+  --bottom: max(var(--safe-b) - 4px, 16px); /* just above the home bar */
 }
+/* iOS 26 fades the strip below the status bar in Home Screen apps and offers no way
+   to turn it off, so nothing is placed there. */
+@media (display-mode: standalone) { :root { --fade: 34px; } }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html, body { height: 100%; background: var(--bg); overflow: hidden; overscroll-behavior: none; }
@@ -68,10 +72,12 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 
 /* Home */
 #scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: var(--top) var(--side) 24px; }
-#total { font-size: min(var(--w) * .31, 36vh, 150px); margin: 6vh 0 10px -.04em; }
+#total { font-size: min(var(--w) * .31, 36vh, 150px); margin: 0 0 10px -.04em; }
 #lists { margin-top: 9vh; }
-.top { display: flex; justify-content: space-between; align-items: center; margin: -11px 0; }
-.top nav { display: flex; gap: 24px; }
+.under { display: flex; justify-content: space-between; align-items: baseline; color: var(--dim); }
+.links { display: flex; padding: 8px var(--side) 0; }
+.links button { flex: 1; min-height: 48px; }
+.links + .actions { padding-top: 8px; }
 .day { display: flex; justify-content: space-between; padding: 26px 0 6px; font-size: 15px; color: var(--dim); font-weight: 400; font-variant-numeric: tabular-nums; }
 .row {
   display: flex; align-items: baseline; gap: 16px; width: 100%; min-height: 52px;
@@ -125,7 +131,7 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 #delete, #planDelete { color: var(--danger); }
 
 @media (max-height: 520px) {
-  #total { margin-top: 2vh; } #lists { margin-top: 2vh; }
+  #lists { margin-top: 2vh; }
   #hold { display: none; }
 }
 /* On a computer, keep iPhone proportions (390 x 844) instead of filling the window. */
@@ -146,11 +152,11 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 
 <main class="view" id="home">
   <div id="scroll">
-    <div class="top"><span class="dim small" id="date"></span><nav><button class="textbtn accent" id="toHistory">History</button><button class="textbtn accent" id="toPlan">Plan</button></nav></div>
     <h1 class="digits" id="total" role="timer" aria-live="off">00:00</h1>
-    <p class="dim">practiced today</p>
+    <div class="under"><span>practiced today</span><span class="small" id="date"></span></div>
     <div id="lists"><div id="today"></div><div id="sessions"></div></div>
   </div>
+  <nav class="links"><button class="textbtn accent" id="toHistory">History</button><button class="textbtn accent" id="toPlan">Plan</button></nav>
   <div class="actions"><button class="big primary" id="start">Start practice</button></div>
 </main>
 
