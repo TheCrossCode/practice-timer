@@ -131,9 +131,14 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 #playerMedia video { max-width: 100%; max-height: 100%; border-radius: 12px; }
 #player h1 { font-size: 24px; font-weight: 600; padding: 8px var(--side) 0; }
 #playerInfo { padding: 2px var(--side) 0; }
+#camBox { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px var(--side) 0; text-align: center; }
+#camView { max-width: 100%; max-height: 100%; border-radius: 16px; background: var(--raised); }
+#camView.front { transform: scaleX(-1); } /* like a mirror; the recording itself is not flipped */
+.big.recording { background: var(--danger); color: #2a0d0a; font-variant-numeric: tabular-nums; }
+.big:disabled { opacity: .4; }
 
 /* Session */
-.head { display: flex; justify-content: space-between; align-items: center; padding: calc(var(--top) - 11px) var(--side) 0; }
+.head { min-height: calc(var(--top) + 33px); display: flex; justify-content: space-between; align-items: center; padding: calc(var(--top) - 11px) var(--side) 0; }
 .field { display: block; padding: 0 var(--side); }
 .name { font-size: 24px; font-weight: 600; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .name:focus, .note:focus { border-color: var(--accent); }
@@ -209,7 +214,6 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
   <div id="recbar">
     <button class="textbtn accent" id="recAudio">Record memo</button>
     <button class="textbtn accent" id="recVideo">Record video</button>
-    <input type="file" id="videoInput" accept="video/*" capture="user" hidden>
   </div>
   <div class="actions">
     <button class="big" id="stop">Stop</button>
@@ -233,6 +237,19 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
       <dt>Ended</dt><dd id="factEnd"></dd>
     </dl>
     <div id="editClips"></div>
+  </div>
+</main>
+
+<main class="view" id="camera" hidden>
+  <div class="head">
+    <button class="textbtn" id="camBack">Back</button>
+    <button class="textbtn accent" id="camFlip">Flip camera</button>
+  </div>
+  <div id="camBox"><video id="camView" muted autoplay playsinline></video><p class="dim" id="camMessage"></p></div>
+  <div class="actions">
+    <button class="big" id="camChoose">Choose video</button>
+    <button class="big primary" id="camRecord">Record</button>
+    <input type="file" id="videoInput" accept="video/*" hidden>
   </div>
 </main>
 
@@ -298,7 +315,8 @@ const $ = id => document.getElementById(id);
    with goal in minutes (0 = none). A session started from a plan keeps its
    planId, which is how a plan counts as done for the day.
    A session's recordings are listed in clips: [{ id, kind: 'audio' | 'video',
-   number, at, secs }]. The media itself is in IndexedDB under the same id.
+   number, at, secs }]. The media itself is in IndexedDB, under the same id or,
+   when saved in pieces, under id:00000, id:00001 and so on.
    A topic is { id, name }: something to pick from during a session. */
 const KEY = 'practice-timer:v1';
 let db = load();
@@ -356,7 +374,7 @@ function dayName(t) {
 
 /* ---------- Views ---------- */
 function show(view) {
-  for (const id of ['home', 'session', 'edit', 'history', 'plan', 'planEdit', 'player']) $(id).hidden = id !== view;
+  for (const id of ['home', 'session', 'edit', 'history', 'plan', 'planEdit', 'camera', 'player']) $(id).hidden = id !== view;
   if (view === 'home') renderHome();
   if (view === 'history') renderHistory();
   if (view === 'plan') renderPlans();
@@ -434,6 +452,9 @@ function tick() {
     put('sessionTotal', `${total} today`);
     put('recAudio', rec ? `Stop recording ${stopwatch(now - rec.started)}` : 'Record memo');
     $('recAudio').classList.toggle('recording', !!rec);
+  }
+  if (cam?.recorder) {
+    put('camRecord', `Stop ${stopwatch(now - cam.started)}`);
   }
 }
 
@@ -534,7 +555,7 @@ function confirmDelete(id, remove) {
     armed = setTimeout(disarm, 3000);
   };
 }
-confirmDelete('delete', () => { (editing.clips || []).forEach(c => removeBlob(c.id)); db.sessions = db.sessions.filter(s => s !== editing); closeEdit(); });
+confirmDelete('delete', () => { (editing.clips || []).forEach(c => removeMedia(c.id)); db.sessions = db.sessions.filter(s => s !== editing); closeEdit(); });
 
 /* ---------- Recordings ---------- */
 /* The database is opened for each use: iOS drops open connections when the app
@@ -545,35 +566,49 @@ function withBlobs(mode, use) {
     open.onupgradeneeded = () => open.result.createObjectStore('clips');
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
-      const tx = open.result.transaction('clips', mode);
-      const request = use(tx.objectStore('clips'));
-      tx.oncomplete = () => { open.result.close(); resolve(request.result); };
-      tx.onabort = tx.onerror = () => { open.result.close(); reject(tx.error); };
+      try {
+        const tx = open.result.transaction('clips', mode);
+        tx.onabort = tx.onerror = () => { open.result.close(); reject(tx.error); };
+        const request = use(tx.objectStore('clips'));
+        tx.oncomplete = () => { open.result.close(); resolve(request.result); };
+      } catch (e) { open.result.close(); reject(e); }
     };
   });
 }
-const removeBlob = id => withBlobs('readwrite', store => store.delete(id)).catch(() => {});
+const mediaKeys = id => IDBKeyRange.bound(id, id + ':\uffff');
+const removeMedia = id => withBlobs('readwrite', store => store.delete(mediaKeys(id))).catch(() => {});
+async function loadMedia(id) {
+  const parts = await withBlobs('readonly', store => store.getAll(mediaKeys(id)));
+  return parts.length ? new Blob(parts, { type: parts[0].type.split(';')[0] }) : null;
+}
+const newMediaId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const findSession = id => [db.active, ...db.sessions].find(s => s?.id === id);
 const clipTitle = c => `${c.kind === 'audio' ? 'Voice memo' : 'Video'} ${c.number}`;
 const clipLength = c => c.secs ? stopwatch(c.secs * 1000) : '';
 
 async function saveClip(sessionId, kind, blob, secs) {
   if (!blob.size) return alert('Nothing was recorded. Please try again.');
-  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const id = newMediaId();
   try { await withBlobs('readwrite', store => store.put(blob, id)); }
   catch { return alert('Could not save the recording. Your phone may be low on storage.'); }
+  if (!addClip(sessionId, kind, id, secs)) removeMedia(id); // the session was deleted meanwhile
+}
+function addClip(sessionId, kind, id, secs) {
   const s = findSession(sessionId);
-  if (!s) return removeBlob(id); // the session was deleted meanwhile
+  if (!s) return null;
   s.clips ??= [];
   const number = 1 + Math.max(0, ...s.clips.filter(c => c.kind === kind).map(c => c.number));
-  s.clips.push({ id, kind, number, at: Date.now(), secs });
+  const clip = { id, kind, number, at: Date.now(), secs };
+  s.clips.push(clip);
   save();
   if (!$('home').hidden) renderHome();
   renderClips();
+  return clip;
 }
 
 /* Voice memos. The processing phones use for calls is switched off because it
    cuts out and distorts music. */
+const MUSIC = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 let rec = null, recStarting = false;
 async function startRecording() {
   if (rec || recStarting) return;
@@ -581,9 +616,7 @@ async function startRecording() {
   const sessionId = db.active.id;
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: MUSIC });
     if (db.active?.id !== sessionId) throw new Error('session ended');
     const type = ['audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t));
     const recorder = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 192000 });
@@ -614,19 +647,125 @@ function stopRecording() {
 }
 $('recAudio').onclick = () => rec ? stopRecording() : startRecording();
 // iOS cuts the microphone off in the background: save what there is.
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopRecording(); });
-
-/* Videos come from the iPhone's own camera screen. */
-let videoSession = null;
-$('recVideo').onclick = () => {
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
   stopRecording();
+  if (cam) cam.recorder ? stopVideo() : closeCamera();
+});
+
+/* Videos. The camera screen iOS gives web pages records at about 480 x 360, so the
+   app records 1080p itself. */
+let cam = null;
+async function openCamera(facing) {
+  releaseCamera();
+  const mine = cam = { facing, sessionId: db.active.id, stream: null, recorder: null, started: 0, wake: null };
+  $('camMessage').textContent = '';
+  $('camView').hidden = false;
+  $('camRecord').disabled = true;
+  showCameraState();
+  show('camera');
+  let stream;
+  try {
+    // Landscape numbers on purpose: on an upright iPhone they give an upright
+    // 1080 x 1920 video, while asking for 1080 x 1920 gives a sideways one
+    // (https://bugs.webkit.org/show_bug.cgi?id=323550).
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 }, aspectRatio: { ideal: 16 / 9 }, frameRate: { ideal: 30 } },
+      audio: MUSIC,
+    });
+  } catch (e) {
+    if (cam !== mine) return;
+    $('camView').hidden = true;
+    $('camMessage').textContent = e.name === 'NotAllowedError'
+      ? 'The camera is not allowed for this app. Allow it when asked, or in your iPhone settings. You can still choose a video you already have.'
+      : 'The camera could not be opened. You can still choose a video you already have.';
+    return;
+  }
+  if (cam !== mine) return stream.getTracks().forEach(t => t.stop());
+  mine.stream = stream;
+  const view = $('camView');
+  view.classList.toggle('front', facing === 'user');
+  view.srcObject = stream;
+  view.play().catch(() => {});
+  // The size and rotation are only right once the first picture has arrived.
+  await new Promise(resolve => {
+    view.requestVideoFrameCallback ? view.requestVideoFrameCallback(resolve) : view.addEventListener('loadeddata', resolve, { once: true });
+    setTimeout(resolve, 2000);
+  });
+  if (cam !== mine) return;
+  $('camRecord').disabled = false;
+  navigator.wakeLock?.request('screen').then(w => { if (cam === mine) mine.wake = w; else w.release(); }).catch(() => {});
+}
+function showCameraState() {
+  const on = !!cam?.recorder;
+  $('camBack').hidden = $('camFlip').hidden = $('camChoose').hidden = on;
+  $('camRecord').classList.toggle('recording', on);
+  $('camRecord').classList.toggle('primary', !on);
+  if (!on) put('camRecord', 'Record');
+  tick();
+}
+function releaseCamera() {
+  cam?.stream?.getTracks().forEach(t => t.stop());
+  cam?.wake?.release().catch(() => {});
+  cam = null;
+  $('camView').srcObject = null;
+}
+function closeCamera() {
+  releaseCamera();
+  if (!$('camera').hidden) show(db.active ? 'session' : 'home');
+}
+
+/* Video is saved every few seconds as it records, so long takes do not pile up in
+   memory. A take that is cut off may not play. */
+function startVideo() {
+  const mine = cam, id = newMediaId();
+  const type = ['video/mp4', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+  let recorder;
+  try { recorder = new MediaRecorder(mine.stream, { mimeType: type, videoBitsPerSecond: 12e6, audioBitsPerSecond: 192000 }); }
+  catch { return alert('Could not start recording. Please try again.'); }
+  let pieces = 0, clip = null, failed = false, saving = Promise.resolve();
+  recorder.ondataavailable = e => {
+    if (!e.data.size) return;
+    const key = `${id}:${String(pieces++).padStart(5, '0')}`;
+    const secs = Math.max(1, Math.round((Date.now() - mine.started) / 1000));
+    const piece = e.data.type ? e.data : new Blob([e.data], { type });
+    saving = saving.then(async () => {
+      if (failed) return;
+      await withBlobs('readwrite', store => store.put(piece, key));
+      if (clip) { clip.secs = secs; save(); } else clip = addClip(mine.sessionId, 'video', id, secs);
+    }).catch(() => { failed = true; if (recorder.state !== 'inactive') recorder.stop(); });
+  };
+  recorder.onstop = async () => {
+    await saving;
+    if (cam === mine) closeCamera();
+    if (failed) alert(clip ? 'Your phone ran low on storage, so this video is incomplete and may not play.' : 'Could not save the video. Your phone may be low on storage.');
+    else if (!clip) alert('Nothing was recorded. Please try again.');
+  };
+  mine.started = Date.now();
+  recorder.start(4000);
+  mine.recorder = recorder;
+  showCameraState();
+}
+function stopVideo() {
+  if (cam?.recorder && cam.recorder.state !== 'inactive') cam.recorder.stop();
+}
+$('recVideo').onclick = () => { stopRecording(); openCamera('user'); };
+$('camBack').onclick = closeCamera;
+$('camFlip').onclick = () => openCamera(cam.facing === 'user' ? 'environment' : 'user');
+$('camRecord').onclick = () => cam.recorder ? stopVideo() : startVideo();
+
+/* A video made with the Camera app keeps its full quality. */
+let videoSession = null;
+$('camChoose').onclick = () => {
   videoSession = db.active.id;
   $('videoInput').value = '';
   $('videoInput').click();
 };
 $('videoInput').onchange = async e => {
   const file = e.target.files[0];
-  if (file) saveClip(videoSession, 'video', file, await videoLength(file));
+  if (!file) return;
+  closeCamera();
+  saveClip(videoSession, 'video', file, await videoLength(file));
 };
 function videoLength(file) {
   return new Promise(resolve => {
@@ -670,7 +809,7 @@ async function openClip(session, clip, from) {
   $('clipShare').hidden = true;
   disarm();
   show('player');
-  const blob = await withBlobs('readonly', store => store.get(clip.id)).catch(() => null);
+  const blob = await loadMedia(clip.id).catch(() => null);
   if (playing !== mine) return;
   if (!blob) return $('playerMedia').replaceChildren(el('p', 'dim', 'This recording could not be opened.'));
   const media = el(clip.kind);
@@ -695,7 +834,7 @@ $('clipShare').onclick = () => navigator.share({ files: [playing.file] }).catch(
 confirmDelete('clipDelete', () => {
   const { session, clip } = playing;
   session.clips = session.clips.filter(c => c !== clip);
-  removeBlob(clip.id);
+  removeMedia(clip.id);
   closePlayer();
 });
 

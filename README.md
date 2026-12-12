@@ -6,7 +6,7 @@ A minimal, dark practice timer for musicians, made for iPhone. It installs to th
 - Start, pause and stop sessions, and name or describe them at any time
 - Plan practice for a date, every day or every week, with an optional goal
 - Keep a list of topics and tap them into a session's description
-- Record voice memos and videos in a session, then play them back or share them
+- Record voice memos and 1080p videos in a session, then play them back or share them
 - Look back through past sessions by day
 
 ## Install on iPhone
