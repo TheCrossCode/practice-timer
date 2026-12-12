@@ -6,6 +6,7 @@ A minimal, dark practice timer for musicians, made for iPhone. It installs to th
 - Start, pause and stop sessions, and name or describe them at any time
 - Plan practice for a date, every day or every week, with an optional goal
 - Keep a list of topics and tap them into a session's description
+- Record voice memos and videos in a session, then play them back or share them
 - Look back through past sessions by day
 
 ## Install on iPhone
@@ -13,7 +14,7 @@ A minimal, dark practice timer for musicians, made for iPhone. It installs to th
 1. Open the app's GitHub Pages link in Safari.
 2. Tap Share, then **Add to Home Screen**.
 
-Sessions and plans are stored only on the phone. Deleting the app deletes them.
+Sessions, plans and recordings are stored only on the phone. Deleting the app deletes them.
 
 ## Host it
 
