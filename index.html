@@ -5,18 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Practice</title>
 <meta name="description" content="A daily practice timer for musicians.">
-<meta name="theme-color" content="#101214">
+<meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Practice">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- Not black-translucent: with it, iOS 26 fades the top of the page and cuts off the
+     bottom by the height of the status bar. iOS reads this only when the app is added
+     to the Home Screen. The black background blends in with the black status bar. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
 <style>
 :root {
-  --bg: #101214;
+  --bg: #000;
   --raised: #1b1f22;
   --line: #262b2f;
   --text: #e8ecee;
@@ -29,7 +32,6 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --top: calc(var(--safe-t) + 12px);
   --bottom: max(var(--safe-b) - 12px, 16px); /* just above the home bar */
-  --short: 0px; /* set by fitScreen() */
 }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
@@ -39,12 +41,8 @@ body {
   font: 17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-text-size-adjust: 100%;
 }
-/* A solid fixed bar behind the status bar. Without one, iOS fades and blurs
-   whatever is near the top of the screen. */
-#statusbar { position: fixed; inset: 0 0 auto; z-index: 1; height: var(--safe-t); background: #101214; }
 .view {
-  position: fixed; inset: 0 0 auto; height: min(max(100vh, 100% + var(--short)), 100% + var(--safe-t));
-  max-width: 480px; margin: 0 auto;
+  position: fixed; inset: 0; max-width: 480px; margin: 0 auto;
   display: flex; flex-direction: column;
 }
 button, input, textarea { font: inherit; color: inherit; border: 0; background: none; border-radius: 0; }
@@ -133,7 +131,7 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 /* On a computer, keep iPhone proportions (390 x 844) instead of filling the window. */
 @media (hover: hover) and (pointer: fine) and (min-aspect-ratio: 1/2) {
   :root { --w: min(390px, (100vh - 32px) * 390 / 844); }
-  body { background: #08090a; }
+  body { background: #0c0e0f; }
   .view {
     width: var(--w); height: auto; aspect-ratio: 390 / 844; inset: 16px 0 auto; margin: 0 auto;
     top: max(16px, (100vh - 844px) / 2);
@@ -145,7 +143,6 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 </style>
 </head>
 <body>
-<div id="statusbar"></div>
 
 <main class="view" id="home">
   <div id="scroll">
@@ -556,15 +553,6 @@ confirmDelete('planDelete', () => { db.plans = db.plans.filter(p => p !== planEd
 for (const id of ['name', 'editName', 'planName']) $(id).onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 
 /* ---------- Startup ---------- */
-/* Opened from the Home Screen, iOS can report a page that is shorter than the
-   screen by the height of the status bar. Measure the gap so the CSS can fill it. */
-function fitScreen() {
-  const portrait = innerHeight > innerWidth;
-  const gap = navigator.standalone && portrait ? Math.max(0, screen.height - Math.min(innerHeight, document.documentElement.clientHeight)) : 0;
-  document.documentElement.style.setProperty('--short', gap + 'px');
-}
-fitScreen();
-for (const type of ['resize', 'load', 'pageshow']) addEventListener(type, fitScreen);
 setInterval(tick, 250);
 document.addEventListener('visibilitychange', tick);
 addEventListener('storage', e => { // changed in another tab

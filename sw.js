@@ -1,6 +1,7 @@
-// Serves the app from cache so it opens instantly and offline, and refreshes
-// the cache in the background. A new version shows up on the next launch.
-const CACHE = 'practice-timer-v1';
+// Opens the newest version when online. If the network is missing or takes longer
+// than WAIT, opens the cached copy instead, so the app always works offline.
+const CACHE = 'practice-timer-v2';
+const WAIT = 1500;
 const FILES = ['./', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -27,5 +28,11 @@ self.addEventListener('fetch', e => {
     return res;
   });
   e.waitUntil(fresh.catch(() => {}));
-  e.respondWith(caches.open(CACHE).then(c => c.match(key)).then(hit => hit || fresh));
+  e.respondWith((async () => {
+    const hit = await (await caches.open(CACHE)).match(key);
+    if (!hit) return fresh;
+    if (request.mode !== 'navigate') return hit;
+    const slow = new Promise(resolve => setTimeout(resolve, WAIT, hit));
+    return Promise.race([fresh.then(res => res.ok ? res : hit, () => hit), slow]);
+  })());
 });
