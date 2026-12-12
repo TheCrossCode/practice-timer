@@ -5,6 +5,7 @@ A minimal, dark practice timer for musicians, made for iPhone. It installs to th
 - See how long you have practiced today (HH:MM)
 - Start, pause and stop sessions, and name or describe them at any time
 - Plan practice for a date, every day or every week, with an optional goal
+- Keep a list of topics and tap them into a session's description
 - Look back through past sessions by day
 
 ## Install on iPhone

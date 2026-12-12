@@ -104,6 +104,20 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 }
 .opt:focus-within { border-color: var(--accent); }
 
+/* Topics */
+.tabs { display: flex; gap: 8px; margin-top: 14px; }
+.tabs button, .chip { min-height: 40px; padding: 0 16px; border-radius: 20px; background: var(--raised); color: var(--dim); }
+.tabs button { flex: 1; }
+.tabs button[aria-pressed=true] { color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--dim); }
+#topicForm, .topic { display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); }
+#topicForm { margin-top: 16px; }
+#topicForm:focus-within, .topic:focus-within { border-color: var(--accent); }
+#topicForm input, .topic input { flex: 1; min-width: 0; min-height: 56px; padding: 0; }
+#topicForm input::placeholder { color: var(--dim); opacity: 1; }
+#chips { display: flex; flex-wrap: wrap; gap: 8px; max-height: min(164px, 22vh); margin-top: 14px; padding: 0 var(--side); overflow-y: auto; flex-shrink: 0; }
+.chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.chip[aria-pressed=true] { background: var(--accent); color: #10201a; }
+
 /* Session */
 .head { display: flex; justify-content: space-between; align-items: center; padding: calc(var(--top) - 11px) var(--side) 0; }
 .field { display: block; padding: 0 var(--side); }
@@ -128,6 +142,7 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 .facts dd { text-align: right; }
 #delete, #planDelete { color: var(--danger); }
 
+@media (max-height: 700px) { #chips:not([hidden]) ~ .face #hold { display: none; } }
 @media (max-height: 520px) {
   #total { margin-top: 2vh; } #lists { margin-top: 2vh; }
   #hold { display: none; }
@@ -167,6 +182,7 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
     <input class="name" id="name" aria-label="Session name" maxlength="80" autocomplete="off" enterkeyhint="done">
     <textarea class="note" id="note" aria-label="Description (optional)" rows="2" maxlength="2000" placeholder="Add a description"></textarea>
   </div>
+  <div id="chips" role="group" aria-label="Topics"></div>
   <div class="face">
     <svg id="hold" viewBox="0 0 64 36" aria-hidden="true"><path d="M3 34a29 29 0 0 1 58 0" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="32" cy="29" r="5.5" fill="currentColor"/></svg>
     <div class="digits" id="clock" role="timer" aria-live="off">00:00</div>
@@ -203,8 +219,16 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 
 <main class="view" id="plan" hidden>
   <div class="head"><button class="textbtn" id="planBack">Back</button></div>
-  <div class="body list"><h1>Plan</h1><div id="plans"></div></div>
-  <div class="actions"><button class="big primary" id="planAdd">Plan a practice</button></div>
+  <div class="body list">
+    <h1>Plan</h1>
+    <div class="tabs"><button id="tabPractices">Practices</button><button id="tabTopics">Topics</button></div>
+    <div id="plans"></div>
+    <div id="topicsPane">
+      <form id="topicForm"><input id="topicNew" aria-label="New topic" placeholder="Add a topic" maxlength="60" autocomplete="off" enterkeyhint="done"><button class="textbtn accent">Add</button></form>
+      <div id="topics"></div>
+    </div>
+  </div>
+  <div class="actions" id="planActions"><button class="big primary" id="planAdd">Plan a practice</button></div>
 </main>
 
 <main class="view" id="planEdit" hidden>
@@ -237,7 +261,8 @@ const $ = id => document.getElementById(id);
    iOS closes the app.
    A plan is { id, name, note, date: 'YYYY-MM-DD', repeat: '' | 'day' | 'week', goal }
    with goal in minutes (0 = none). A session started from a plan keeps its
-   planId, which is how a plan counts as done for the day. */
+   planId, which is how a plan counts as done for the day.
+   A topic is { id, name }: something to pick from during a session. */
 const KEY = 'practice-timer:v1';
 let db = load();
 let editing = null;
@@ -246,9 +271,9 @@ function load() {
   const raw = localStorage.getItem(KEY);
   try {
     const d = JSON.parse(raw);
-    if (d && Array.isArray(d.sessions)) return { plans: [], ...d };
+    if (d && Array.isArray(d.sessions)) return { plans: [], topics: [], ...d };
   } catch { localStorage.setItem(KEY + ':unreadable', raw); }
-  return { sessions: [], active: null, plans: [] };
+  return { sessions: [], active: null, plans: [], topics: [] };
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -302,6 +327,7 @@ function show(view) {
     $('name').value = db.active.name;
     $('name').placeholder = `Session #${db.active.number}`;
     $('note').value = db.active.note;
+    renderChips();
   }
   tick();
 }
@@ -401,7 +427,32 @@ $('stop').onclick = () => {
 $('toHome').onclick = () => show('home');
 
 $('name').oninput = e => { db.active.name = e.target.value; save(); };
-$('note').oninput = e => { db.active.note = e.target.value; save(); };
+$('note').oninput = e => { db.active.note = e.target.value; save(); renderChips(); };
+
+/* Topic buttons. A topic counts as added when it is one of the comma or line
+   separated items in the description, so typing and tapping stay in step. */
+const topicItem = name =>
+  new RegExp(`(^|[,\\n])[^\\S\\n]*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^\\S\\n]*(?=[,\\n]|$)`, 'i');
+function toggleTopic(note, name) {
+  if (topicItem(name).test(note)) return note.replace(topicItem(name), '').replace(/^[\s,]+/, '');
+  const before = note.trimEnd().replace(/,$/, '');
+  return before ? `${before}, ${name}` : name;
+}
+function renderChips() {
+  const top = $('chips').scrollTop;
+  $('chips').hidden = !db.topics.length;
+  $('chips').replaceChildren(...db.topics.map(t => {
+    const chip = el('button', 'chip', t.name);
+    chip.setAttribute('aria-pressed', topicItem(t.name).test(db.active.note));
+    chip.onclick = () => {
+      db.active.note = $('note').value = toggleTopic(db.active.note, t.name);
+      $('note').scrollTop = $('note').scrollHeight;
+      save(); renderChips();
+    };
+    return chip;
+  }));
+  $('chips').scrollTop = top;
+}
 
 let editReturn = 'home', historyTop = 0;
 function openEdit(s, from) {
@@ -503,7 +554,45 @@ function planHeading(p) {
   if (p.repeat === 'week') return `Every ${new Date(t).toLocaleDateString([], { weekday: 'long' })}` + starts;
   return t === dayStart(today, 1) ? 'Tomorrow' : dayName(t);
 }
+let planTab = 'Practices';
+function showTab(tab) {
+  planTab = tab;
+  for (const t of ['Practices', 'Topics']) $('tab' + t).setAttribute('aria-pressed', t === tab);
+  $('plans').hidden = $('planActions').hidden = tab !== 'Practices';
+  $('topicsPane').hidden = tab !== 'Topics';
+}
+$('tabPractices').onclick = () => showTab('Practices');
+$('tabTopics').onclick = () => showTab('Topics');
+
+function renderTopics() {
+  const rows = db.topics.map(t => {
+    const row = el('div', 'topic'), input = el('input'), remove = el('button', 'textbtn', 'Remove');
+    input.value = t.name;
+    input.maxLength = 60;
+    input.enterKeyHint = 'done';
+    input.setAttribute('aria-label', 'Topic name');
+    input.oninput = () => { if (input.value.trim()) { t.name = input.value.trim(); save(); } };
+    input.onblur = () => { input.value = t.name; };
+    input.onkeydown = e => { if (e.key === 'Enter') input.blur(); };
+    remove.setAttribute('aria-label', `Remove ${t.name}`);
+    remove.onclick = () => { db.topics = db.topics.filter(x => x !== t); save(); renderTopics(); };
+    row.append(input, remove);
+    return row;
+  });
+  $('topics').replaceChildren(...(rows.length ? rows : [el('p', 'empty', 'Add things you work on, like scales or sight reading. They show up as buttons during a session.')]));
+}
+$('topicForm').onsubmit = e => {
+  e.preventDefault();
+  const name = $('topicNew').value.trim();
+  $('topicNew').value = '';
+  if (!name || db.topics.some(t => t.name.toLowerCase() === name.toLowerCase())) return;
+  db.topics.push({ id: Math.max(Date.now(), ...db.topics.map(t => t.id + 1)), name });
+  save(); renderTopics();
+};
+
 function renderPlans() {
+  showTab(planTab);
+  renderTopics();
   const rank = p => ['', 'day', 'week'].indexOf(p.repeat);
   const list = db.plans.filter(p => p.repeat || !isDone(p))
     .sort((a, b) => rank(a) - rank(b) || a.date.localeCompare(b.date) || a.id - b.id);
